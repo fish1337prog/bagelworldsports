@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Bagelworld Sports</title>
+    <meta name="description" content="A webcam-controlled sports collection. Stand up, step back and play with your whole body.">
+    <link rel="stylesheet" href="TemplateData/style.css">
+  </head>
+  <body>
+    <canvas id="unity-canvas" tabindex="-1"></canvas>
+
+    <div id="boot" class="boot">
+      <div class="boot__inner">
+        <div class="logo" aria-label="Bagelworld Sports">
+          <span class="logo__top">BAGELWORLD</span>
+          <span class="logo__bottom">SPORTS</span>
+        </div>
+        <div id="boot-progress" class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="boot-progress-fill" class="progress__fill"></div>
+        </div>
+        <p id="boot-status" class="boot__status">Loading…</p>
+        <p class="boot__tip" id="boot-tip"></p>
+      </div>
+    </div>
+
+    <div id="fatal" class="fatal" hidden>
+      <div class="fatal__card">
+        <h1 id="fatal-title">Can't start the game</h1>
+        <p id="fatal-body"></p>
+        <button id="fatal-retry" type="button" onclick="location.reload()">Try again</button>
+      </div>
+    </div>
+
+    <!-- Pose tracking bridge (MediaPipe Pose Landmarker, self-hosted). Exposes window.BagelTracking. -->
+    <script type="module" src="tracking/bagel-tracking.js"></script>
+
+    <script>
+      (function () {
+        var tips = [
+          "Tip: clear some space — you'll be moving your whole body.",
+          "Tip: good lighting from the front makes tracking much more accurate.",
+          "Tip: stand far enough back that the camera can see you from head to feet.",
+          "Tip: the game never records or uploads your camera. Tracking runs on this device."
+        ];
+        document.getElementById("boot-tip").textContent = tips[Math.floor(Math.random() * tips.length)];
+
+        function fatal(title, body) {
+          document.getElementById("boot").hidden = true;
+          document.getElementById("fatal-title").textContent = title;
+          document.getElementById("fatal-body").textContent = body;
+          document.getElementById("fatal").hidden = false;
+        }
+        window.bagelFatal = fatal;
+
+        // ---- Browser compatibility checks (before downloading anything large) ----
+        var probe = document.createElement("canvas");
+        var gl = null;
+        try { gl = probe.getContext("webgl2"); } catch (e) {}
+        if (!gl) {
+          fatal("Your browser can't run this game",
+            "WebGL 2 is unavailable. Use a recent version of Chrome, Edge or Firefox, and make sure hardware acceleration is turned on.");
+          return;
+        }
+        if (typeof WebAssembly !== "object") {
+          fatal("Your browser can't run this game", "WebAssembly is unavailable. Use a recent version of Chrome, Edge or Firefox.");
+          return;
+        }
+        if (location.protocol === "file:") {
+          fatal("Open this through a web server",
+            "Browsers block webcams and game files on file:// pages. Run tools/serve-webgl.mjs and open http://localhost:8080 instead.");
+          return;
+        }
+
+        var canvas = document.getElementById("unity-canvas");
+        var buildUrl = "Build";
+        var config = {
+          arguments: [],
+          dataUrl: buildUrl + "/WebGL.data.unityweb",
+          frameworkUrl: buildUrl + "/WebGL.framework.js.unityweb",
+          codeUrl: buildUrl + "/WebGL.wasm.unityweb",
+          streamingAssetsUrl: "StreamingAssets",
+          companyName: "Bagelworld",
+          productName: "Bagelworld Sports",
+          productVersion: "0.1.0",
+          // Cap the render resolution on high-DPI laptop screens; integrated GPUs pay for every pixel.
+          devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
+          // Persist save data written to Application.persistentDataPath (IndexedDB).
+          autoSyncPersistentDataPath: true,
+          showBanner: function (msg, type) {
+            if (type === "error") fatal("Something went wrong", msg);
+            else console.warn("[Unity]", msg);
+          }
+        };
+
+        var statusEl = document.getElementById("boot-status");
+        var fillEl = document.getElementById("boot-progress-fill");
+        var barEl = document.getElementById("boot-progress");
+
+        var script = document.createElement("script");
+        script.src = buildUrl + "/WebGL.loader.js";
+        script.onerror = function () {
+          fatal("Couldn't download the game", "Check your internet connection and try again.");
+        };
+        script.onload = function () {
+          createUnityInstance(canvas, config, function (progress) {
+            var pct = Math.round(progress * 100);
+            fillEl.style.width = pct + "%";
+            barEl.setAttribute("aria-valuenow", pct);
+            statusEl.textContent = progress < 0.9 ? "Loading… " + pct + "%" : "Warming up…";
+          }).then(function (instance) {
+            window.unityInstance = instance;
+            var boot = document.getElementById("boot");
+            boot.classList.add("boot--done");
+            setTimeout(function () { boot.hidden = true; }, 600);
+            canvas.focus();
+            // Download the tracking runtime in the background now that the game is up,
+            // so camera setup starts quickly. No camera access happens here.
+            var preload = function () { if (window.BagelTracking) window.BagelTracking.preload("lite").catch(function () {}); };
+            if (window.BagelTracking) setTimeout(preload, 500);
+            else window.addEventListener("bageltracking-ready", preload, { once: true });
+          }).catch(function (message) {
+            fatal("The game failed to start", String(message));
+          });
+        };
+        document.body.appendChild(script);
+      })();
+    </script>
+  </body>
+</html>

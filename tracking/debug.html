@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tracking Bridge Test</title>
+  <style>
+    body { margin: 0; padding: 16px; font: 14px/1.4 system-ui, sans-serif; background: #0b1f4d; color: #fff; }
+    #wrap { position: relative; display: inline-block; max-width: 100%; }
+    canvas { max-width: 100%; background: #000; border-radius: 8px; transform: scaleX(-1); }
+    button { font: inherit; padding: 8px 16px; margin-right: 8px; }
+    pre { background: rgba(0,0,0,.3); padding: 8px; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <p>Standalone test for <code>bagel-tracking.js</code> without Unity. Served from the build root so model paths resolve.</p>
+  <p>
+    <button id="start-lite">Start (lite)</button>
+    <button id="start-full">Start (full)</button>
+    <button id="stop">Stop</button>
+  </p>
+  <pre id="stats">loading bridge…</pre>
+  <div id="wrap"><canvas id="view" width="640" height="480"></canvas></div>
+  <script type="module">
+    // The bridge resolves vendor paths relative to the page, so load it as if from the build root.
+    const base = document.createElement("base");
+    base.href = new URL("../", location.href).href;
+    document.head.prepend(base);
+    // (module specifiers resolve against the script's own URL, not the <base> added above)
+    const { default: T } = await import("./bagel-tracking.js");
+    const view = document.getElementById("view");
+    const ctx = view.getContext("2d");
+    const stats = document.getElementById("stats");
+    document.getElementById("start-lite").onclick = () => T.start("lite");
+    document.getElementById("start-full").onclick = () => T.start("full");
+    document.getElementById("stop").onclick = () => T.stop();
+    const BONES = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,31],[28,32]];
+    function draw() {
+      const b = T.buffer;
+      if (T.video && T.video.readyState >= 2) {
+        view.width = T.video.videoWidth; view.height = T.video.videoHeight;
+        ctx.drawImage(T.video, 0, 0);
+        if (b[3] > 0) {
+          const pt = i => [b[8 + i * 5] * view.width, b[8 + i * 5 + 1] * view.height, b[8 + i * 5 + 3]];
+          ctx.lineWidth = 4;
+          for (const [a, c] of BONES) {
+            const p = pt(a), q = pt(c);
+            ctx.strokeStyle = Math.min(p[2], q[2]) > 0.5 ? "#ffb321" : "rgba(255,80,80,.6)";
+            ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
+          }
+        }
+      }
+      stats.textContent = `status=${T.status} ${T.message}\nseq=${b[0]} pose=${b[3]} video=${b[4]}x${b[5]}\n` +
+        `inference=${b[6].toFixed(1)} ms  rate=${b[7].toFixed(1)} Hz  model=${T.modelVariant} delegate=${T.delegate}`;
+      requestAnimationFrame(draw);
+    }
+    draw();
+  </script>
+</body>
+</html>

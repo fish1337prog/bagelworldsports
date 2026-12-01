@@ -1,0 +1,8 @@
+{
+  "tasksVision": "1.2.3",
+  "license": "Apache-2.0",
+  "models": [
+    "models/pose_landmarker_lite.task",
+    "models/pose_landmarker_full.task"
+  ]
+}
